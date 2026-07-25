@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BuildWorks — Engineering Simulator</title>
+<style>
+  :root{
+    --navy-bg:#0B1D33;
+    --navy-panel:#0F2740;
+    --navy-panel-2:#163454;
+    --cyan-line:#5EC8D8;
+    --paper:#F5F1E8;
+    --paper-dim:#EAE3D2;
+    --amber:#F5A623;
+    --amber-dark:#C9860F;
+    --green:#3FBF74;
+    --red:#D9534F;
+    --ink:#12233A;
+    --text-light:#E8EEF5;
+    --text-dim:#8FA6BE;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Consolas, monospace;
+    --font-sans: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background-color:var(--navy-bg);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(94,200,216,0.07) 0px, rgba(94,200,216,0.07) 1px, transparent 1px, transparent 40px),
+      repeating-linear-gradient(90deg, rgba(94,200,216,0.07) 0px, rgba(94,200,216,0.07) 1px, transparent 1px, transparent 40px);
+    color:var(--text-light);
+    font-family:var(--font-sans);
+    min-height:100vh;
+  }
+  a{color:inherit;}
+  button{font-family:inherit; cursor:pointer;}
+  button:disabled{cursor:not-allowed; opacity:0.4;}
+  input,textarea,select{font-family:var(--font-sans); font-size:15px;}
+  :focus-visible{outline:3px solid var(--cyan-line); outline-offset:2px;}
+
+  /* ===== HEADER ===== */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px; flex-wrap:wrap; gap:10px;
+  }
+  .wordmark{
+    font-family:var(--font-mono); font-size:13px; letter-spacing:2px; color:var(--text-dim);
+    text-transform:uppercase;
+  }
+  .wordmark b{color:var(--cyan-line);}
+  .role-badge{
+    display:flex; align-items:center; gap:8px;
+    background:var(--paper); color:var(--ink);
+    padding:7px 14px 7px 10px; border-radius:999px;
+    font-family:var(--font-mono); font-size:12px; letter-spacing:1px; text-transform:uppercase;
+    font-weight:700; box-shadow:0 2px 0 rgba(0,0,0,0.25);
+    transition:transform .35s ease, opacity .35s ease;
+  }
+  .role-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--amber);}
+  .role-badge.flip{transform:scale(0.85) rotateX(90deg); opacity:0;}
+
+  /* ===== PIPELINE RAIL ===== */
+  .rail-wrap{ padding: 4px 28px 26px; }
+  .rail{
+    display:flex; align-items:flex-start; justify-content:center;
+    max-width:920px; margin:0 auto; position:relative;
+  }
+  .rail::before{
+    content:""; position:absolute; top:15px; left:6%; right:6%; height:2px;
+    background:rgba(143,166,190,0.25); z-index:0;
+  }
+  .station{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:8px;
+    position:relative; z-index:1;
+  }
+  .node{
+    width:32px; height:32px; border-radius:50%;
+    background:var(--navy-panel); border:2px solid rgba(143,166,190,0.35);
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--text-dim);
+    transition:all .4s ease;
+  }
+  .station.active .node{
+    background:var(--amber); border-color:var(--amber); color:var(--ink);
+    box-shadow:0 0 0 6px rgba(245,166,35,0.18);
+    animation:pulse 1.8s ease-in-out infinite;
+  }
+  .station.done .node{
+    background:var(--green); border-color:var(--green); color:#06301a;
+  }
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 0 6px rgba(245,166,35,0.18);}
+    50%{box-shadow:0 0 0 10px rgba(245,166,35,0.06);}
+  }
+  .station .label{
+    font-family:var(--font-mono); font-size:9px; letter-spacing:0.5px; text-transform:uppercase;
+    color:var(--text-dim); text-align:center;
+  }
+  .station.active .label{color:var(--amber);}
+  .station.done .label{color:var(--green);}
+
+  /* ===== WORKBENCH ===== */
+  .stage-wrap{ padding: 10px 20px 70px; display:flex; justify-content:center; }
+  .workbench{
+    background:var(--paper); color:var(--ink);
+    max-width:780px; width:100%;
+    border-radius:8px; padding:36px 40px;
+    box-shadow:0 20px 50px rgba(0,0,0,0.35), 0 2px 0 rgba(0,0,0,0.15);
+    position:relative; overflow:hidden;
+    animation:cardIn .5s ease;
+  }
+  @keyframes cardIn{
+    from{opacity:0; transform:translateY(14px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+  .eyebrow{
+    font-family:var(--font-mono); font-size:11.5px; letter-spacing:1.5px; text-transform:uppercase;
+    color:var(--amber-dark); font-weight:700; margin-bottom:8px;
+  }
+  .wb-title{ font-size:26px; font-weight:800; margin:0 0 14px; line-height:1.25; }
+  .wb-copy{ font-size:15px; line-height:1.55; color:#3a4a5c; margin:0 0 22px; }
+  .field{ margin-bottom:18px; }
+  .field label{
+    display:block; font-family:var(--font-mono); font-size:11px; letter-spacing:1px; text-transform:uppercase;
+    color:#5b6b7d; margin-bottom:6px; font-weight:700;
+  }
+  .field input[type=text], .field textarea{
+    width:100%; padding:11px 13px; border-radius:5px; border:1.5px solid rgba(18,35,58,0.18);
+    background:var(--paper-dim); color:var(--ink);
+  }
+  .field textarea{resize:vertical; min-height:64px;}
+  .row{ display:flex; gap:10px; }
+  .row .field{flex:1;}
+
+  .chip-input-row{ display:flex; gap:8px; margin-bottom:10px;}
+  .chip-input-row input{flex:1;}
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px; min-height:20px;}
+  .chip{
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--navy-panel); color:var(--text-light);
+    padding:6px 8px 6px 12px; border-radius:999px; font-size:13px; font-weight:600;
+  }
+  .chip button{ background:none; border:none; color:var(--text-dim); font-size:15px; line-height:1; padding:2px;}
+  .chip button:hover{color:var(--red);}
+  .hint{font-size:12.5px; color:#6b7c8d; margin-top:-4px; margin-bottom:14px;}
+
+  .btn{
+    display:inline-flex; align-items:center; gap:8px;
+    font-family:var(--font-mono); font-size:13px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase;
+    padding:13px 22px; border-radius:5px; border:none;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:active:not(:disabled){transform:translateY(1px);}
+  .btn-primary{ background:var(--amber); color:var(--ink); box-shadow:0 3px 0 var(--amber-dark);}
+  .btn-primary:hover:not(:disabled){ box-shadow:0 4px 0 var(--amber-dark); transform:translateY(-1px);}
+  .btn-primary:active:not(:disabled){ box-shadow:0 1px 0 var(--amber-dark);}
+  .btn-ghost{ background:transparent; color:#3a4a5c; border:1.5px solid rgba(18,35,58,0.25);}
+  .btn-ghost:hover:not(:disabled){ background:rgba(18,35,58,0.06);}
+  .actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:26px; }
+  .actions.split{ justify-content:space-between; }
+
+  .progress-line{ font-family:var(--font-mono); font-size:12px; color:#6b7c8d; margin-bottom:16px; }
+  .progress-line b{color:var(--ink);}
+
+  /* screen upload / build grids */
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:14px; margin-bottom:20px;}
+  .screen-card{
+    background:var(--paper-dim); border-radius:6px; padding:10px; border:1.5px solid rgba(18,35,58,0.1);
+  }
+  .screen-card .sc-name{ font-size:12.5px; font-weight:700; margin-bottom:8px; word-break:break-word;}
+  .thumb{
+    width:100%; aspect-ratio:9/14; background:#fff; border-radius:4px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; margin-bottom:8px;
+    border:1px dashed rgba(18,35,58,0.25);
+  }
+  .thumb img{width:100%; height:100%; object-fit:cover; display:block;}
+  .thumb .placeholder{ font-size:11px; color:#9aa9b8; text-align:center; padding:8px; font-family:var(--font-mono);}
+  .upload-btn{
+    display:block; width:100%; text-align:center; font-size:11.5px; font-family:var(--font-mono);
+    padding:8px; border-radius:4px; background:var(--navy-panel); color:var(--text-light);
+    font-weight:700; letter-spacing:0.5px;
+  }
+  .upload-btn input{display:none;}
+  .uploaded-tag{ color:var(--green); font-size:11px; font-family:var(--font-mono); font-weight:700; text-align:center; margin-top:4px;}
+  .screen-card select{
+    width:100%; margin-top:8px; padding:7px; border-radius:4px; border:1.5px solid rgba(18,35,58,0.18);
+    background:#fff; font-size:12px;
+  }
+
+  /* prototype player */
+  .player{ display:flex; gap:24px; flex-wrap:wrap; margin-bottom:20px;}
+  .player-phone{
+    width:190px; flex-shrink:0;
+  }
+  .player-frame{
+    border:3px solid var(--ink); border-radius:16px; padding:6px; background:#fff;
+    aspect-ratio:9/16; display:flex; align-items:center; justify-content:center; overflow:hidden;
+  }
+  .player-frame img{width:100%; height:100%; object-fit:cover; border-radius:10px;}
+  .player-frame .empty{ font-family:var(--font-mono); font-size:11px; color:#9aa9b8; text-align:center; padding:10px;}
+  .player-caption{ text-align:center; font-size:12px; font-family:var(--font-mono); margin-top:8px; color:#5b6b7d;}
+  .player-controls{ display:flex; flex-direction:column; gap:8px; margin-top:10px; align-items:center;}
+  .checklist{ flex:1; min-width:220px; }
+  .check-row{
+    display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(18,35,58,0.08);
+    font-size:13.5px;
+  }
+  .check-row input{width:17px; height:17px;}
+  .bug-counter{
+    font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--red);
+    margin-top:10px;
+  }
+
+  /* stamp overlay */
+  .stamp-overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(245,241,232,0.0); pointer-events:none; z-index:5;
+  }
+  .stamp{
+    font-family:var(--font-mono); font-weight:800; font-size:34px; letter-spacing:3px;
+    border:5px solid var(--red); color:var(--red); padding:10px 26px; border-radius:8px;
+    text-transform:uppercase; transform:scale(3) rotate(0deg); opacity:0;
+    background:rgba(255,255,255,0.6);
+  }
+  .stamp.go{ animation:stampDown .7s cubic-bezier(.2,1.6,.4,1) forwards; }
+  .stamp.green{ border-color:var(--green); color:var(--green); }
+  @keyframes stampDown{
+    0%{transform:scale(3) rotate(0deg); opacity:0;}
+    60%{transform:scale(1) rotate(-8deg); opacity:1;}
+    100%{transform:scale(1) rotate(-8deg); opacity:1;}
+  }
+
+  /* summary / certificate */
+  .stat-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px; margin:22px 0;}
+  .stat-box{ background:var(--paper-dim); border-radius:6px; padding:14px; text-align:center;}
+  .stat-box .num{ font-family:var(--font-mono); font-size:24px; font-weight:800; color:var(--ink);}
+  .stat-box .lbl{ font-family:var(--font-mono); font-size:10px; letter-spacing:1px; text-transform:uppercase; color:#6b7c8d; margin-top:4px;}
+  .badges{ display:flex; flex-wrap:wrap; gap:10px; margin:18px 0;}
+  .badge{
+    background:var(--navy-panel); color:var(--text-light); padding:8px 14px; border-radius:999px;
+    font-size:12.5px; font-weight:700; display:flex; align-items:center; gap:6px;
+  }
+  .rad-box{
+    background:var(--navy-bg); color:var(--text-light); border-radius:8px; padding:20px; margin-top:10px;
+  }
+  .timer{
+    font-family:var(--font-mono); font-size:40px; font-weight:800; text-align:center; color:var(--amber);
+    margin:10px 0;
+  }
+
+  /* confetti canvas */
+  #confettiCanvas{ position:fixed; inset:0; pointer-events:none; z-index:999; }
+
+  @media (max-width:640px){
+    .workbench{padding:26px 20px;}
+    .wb-title{font-size:21px;}
+    .player{flex-direction:column;}
+    .player-phone{width:150px; margin:0 auto;}
+    .rail .label{font-size:8.5px;}
+  }
+
+  #certificate{ display:none; }
+  @media print{
+    body *{ visibility:hidden; }
+    #certificate, #certificate *{ visibility:visible; }
+    #certificate{
+      display:block; position:absolute; top:0; left:0; width:100%; padding:60px;
+      background:#fff; color:#111;
+    }
+    .cert-border{ border:6px double #12233A; padding:50px; text-align:center; }
+    .cert-title{ font-family:Georgia,serif; font-size:32px; margin-bottom:6px;}
+    .cert-sub{ font-family:var(--font-mono); font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#555; margin-bottom:40px;}
+    .cert-body{ font-size:16px; line-height:1.8; margin-bottom:40px;}
+    .cert-name{ font-size:26px; font-weight:800; margin:14px 0; }
+    .cert-stats{ display:flex; justify-content:center; gap:40px; margin:30px 0; font-family:var(--font-mono); font-size:13px;}
+    .cert-sign{ margin-top:50px; font-family:var(--font-mono); font-size:12px; letter-spacing:1px;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important;}
+  }
+
+  /* ===== DEVELOPER WATERMARK (permanent) ===== */
+  .dev-watermark{
+    position:fixed; bottom:10px; right:14px; z-index:99999;
+    font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px;
+    color:rgba(232,238,245,0.4); pointer-events:none; user-select:none;
+    text-shadow:0 1px 2px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+
+  <div class="dev-watermark">Developed by Razeen Ramzy</div>
+
+  <div class="topbar">
+    <div class="wordmark"><b>BUILDWORKS</b> // Engineering Simulator</div>
+    <div class="role-badge" id="roleBadge"><span class="dot"></span><span id="roleText">Not Clocked In</span></div>
+  </div>
+
+  <div class="rail-wrap">
+    <div class="rail" id="rail">
+      <div class="station" data-key="req"><div class="node">1</div><div class="label">Requirements</div></div>
+      <div class="station" data-key="feasibility"><div class="node">2</div><div class="label">Feasibility</div></div>
+      <div class="station" data-key="design"><div class="node">3</div><div class="label">Design</div></div>
+      <div class="station" data-key="build"><div class="node">4</div><div class="label">Build</div></div>
+      <div class="station" data-key="review"><div class="node">5</div><div class="label">Review</div></div>
+      <div class="station" data-key="test"><div class="node">6</div><div class="label">Test</div></div>
+      <div class="station" data-key="ship"><div class="node">7</div><div class="label">Ship</div></div>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="workbench" id="workbench">
+      <!-- injected by JS -->
+    </div>
+  </div>
+
+  <canvas id="confettiCanvas"></canvas>
+
+  <div id="certificate">
+    <div class="cert-border">
+      <div class="cert-title">Certificate of Completion</div>
+      <div class="cert-sub">BuildWorks Engineering Simulator</div>
+      <div class="cert-body">This certifies that</div>
+      <div class="cert-name" id="certName">—</div>
+      <div class="cert-body">independently designed, built, tested, and shipped</div>
+      <div class="cert-name" id="certProject">—</div>
+      <div class="cert-body">carrying the roles of Business Analyst, Product Manager, Designer, Developer, Tech Lead, QA Engineer, and Client through all seven gates of the Waterfall model.</div>
+      <div class="cert-stats" id="certStats"></div>
+      <div class="cert-sign">Issued by BuildWorks &nbsp;•&nbsp; <span id="certDate"></span></div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------- STATE ----------------
+  var state = {
+    name: "", project: "",
+    purpose: "", audience: "",
+    screens: [],           // {id, name, img, linkTo}
+    stage: "onboarding",   // onboarding, req, feasibility, design, build, review, test, ship, summary, quiz, rad, raddone
+    bugs: 0,
+    startTime: null, endTime: null,
+    playerIndex: 0,
+    economicChoice: null,
+    quizAnswers: {}, quizSubmitted: false, quizScore: 0,
+    radTargetId: null, radTimerId: null, radSecondsLeft: 300, radDone:false
+  };
+
+  var STAGE_ORDER = ["req","feasibility","design","build","review","test","ship"];
+  var STAGE_LABEL = {req:"Business Analyst", feasibility:"Product Manager", design:"UI / UX Designer", build:"Developer", review:"Tech Lead", test:"QA Engineer", ship:"Client / Product Owner", quiz:"Knowledge Check"};
+
+  var QUIZ_DATA = [
+    { q:"Which of these is one of Waterfall's 5 core stages, exactly as it's formally named?", options:["Maintenance","Design","Feasibility Study","Code Review"], correct:1 },
+    { q:"In Waterfall, what happens right after all 5 stages are complete?", options:["The project restarts from Design","Maintenance begins, starting the next SDLC cycle","The client immediately cancels the project","Nothing else ever happens"], correct:1 },
+    { q:"What is a low-fidelity prototype mainly used for?", options:["Writing the final production code","Testing an idea quickly before building the real thing","Marketing the finished product","Replacing the need for requirements"], correct:1 },
+    { q:"What's the key difference between Throwaway and Evolutionary prototyping?", options:["They are exactly the same thing","Throwaway is discarded after clarifying requirements; Evolutionary keeps improving into the final system","Evolutionary is always faster to build","Throwaway is only used in RAD projects"], correct:1 },
+    { q:"RAD (Rapid Application Development) is best suited for:", options:["Large, safety-critical government systems","Small-to-medium projects with a tight deadline","Projects with completely fixed, unchanging requirements","Projects where the client is not available"], correct:1 },
+    { q:"Which of these is a genuine strength of the Waterfall model?", options:["Extremely flexible to changing requirements","Users see working software very early","Clear steps and clear documentation","Cheap to fix problems discovered late"], correct:2 },
+    { q:"Which of these is a genuine weakness of the Waterfall model?", options:["Too much user involvement throughout","Problems found late in the project are expensive to fix","It delivers working software too quickly","It uses too many prototypes"], correct:1 },
+    { q:"A sequential (predictive) model like Waterfall is most appropriate when:", options:["Requirements are unclear and likely to change often","The client wants to see new features every single week","Requirements are clear, fixed, and well understood upfront","Speed of delivery matters more than documentation"], correct:2 },
+    { q:"What is the main risk of showing a client a rough prototype too early, without explaining it's not final?", options:["They may mistake the prototype for the finished, polished product","It takes too long to sketch on paper","It skips the Requirements stage entirely","It requires no client feedback at all"], correct:0 },
+    { q:"In this simulation, why couldn't you go back and change your Requirements after locking them?", options:["The website was broken","That's how real Waterfall projects work \u2014 each stage completes before the next begins","Only the Client role is allowed to edit Requirements","Requirements don't actually matter in Waterfall"], correct:1 }
+  ];
+
+  var wb = document.getElementById("workbench");
+  var railEl = document.getElementById("rail");
+  var roleBadge = document.getElementById("roleBadge");
+  var roleText = document.getElementById("roleText");
+
+  function esc(s){
+    var d = document.createElement("div");
+    d.textContent = s == null ? "" : String(s);
+    return d.innerHTML;
+  }
+  function uid(){ return "s" + Math.random().toString(36).slice(2,9); }
+
+  // ---------------- SOUND (Web Audio, no external files) ----------------
+  var actx = null;
+  function ctx(){ if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return actx; }
+  function tone(freq, start, dur, type, vol){
+    var c = ctx(); if(!c) return;
+    var osc = c.createOscillator(); var gain = c.createGain();
+    osc.type = type||"sine"; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, c.currentTime+start);
+    gain.gain.linearRampToValueAtTime(vol||0.12, c.currentTime+start+0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime+start+dur);
+    osc.connect(gain); gain.connect(c.destination);
+    osc.start(c.currentTime+start); osc.stop(c.currentTime+start+dur+0.02);
+  }
+  function playStampSound(){ tone(90,0,0.16,"square",0.15); tone(70,0.05,0.12,"sine",0.1); }
+  function playChime(){
+    [523.25,659.25,783.99,1046.5].forEach(function(f,i){ tone(f, i*0.11, 0.35, "triangle", 0.09); });
+  }
+  function playClick(){ tone(340,0,0.06,"square",0.06); }
+
+  // ---------------- CONFETTI ----------------
+  function burstConfetti(){
+    var canvas = document.getElementById("confettiCanvas");
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = window.innerWidth*dpr; canvas.height = window.innerHeight*dpr;
+    canvas.style.width = window.innerWidth+"px"; canvas.style.height = window.innerHeight+"px";
+    var c = canvas.getContext("2d"); c.scale(dpr,dpr);
+    var colors = ["#F5A623","#5EC8D8","#3FBF74","#F5F1E8","#D9534F"];
+    var pieces = [];
+    for(var i=0;i<90;i++){
+      pieces.push({
+        x: Math.random()*window.innerWidth, y: -20-Math.random()*200,
+        w: 6+Math.random()*6, h: 8+Math.random()*8,
+        vy: 2+Math.random()*3, vx: -1.5+Math.random()*3,
+        rot: Math.random()*360, vr: -6+Math.random()*12,
+        color: colors[Math.floor(Math.random()*colors.length)]
+      });
+    }
+    var frames = 0;
+    function step(){
+      c.clearRect(0,0,window.innerWidth,window.innerHeight);
+      pieces.forEach(function(p){
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        c.save(); c.translate(p.x,p.y); c.rotate(p.rot*Math.PI/180);
+        c.fillStyle = p.color; c.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+        c.restore();
+      });
+      frames++;
+      if(frames < 150){ requestAnimationFrame(step); }
+      else { c.clearRect(0,0,window.innerWidth,window.innerHeight); }
+    }
+    step();
+  }
+
+  // ---------------- RAIL ----------------
+  function updateRail(){
+    var idx = STAGE_ORDER.indexOf(state.stage);
+    Array.prototype.forEach.call(railEl.children, function(st, i){
+      st.classList.remove("active","done");
+      if(state.stage==="summary" || state.stage==="quiz" || state.stage==="rad" || state.stage==="raddone"){
+        st.classList.add("done");
+      } else if(i < idx){ st.classList.add("done"); }
+      else if(i === idx){ st.classList.add("active"); }
+    });
+  }
+  function updateRoleBadge(){
+    var label = STAGE_LABEL[state.stage] || (state.stage==="onboarding" ? "Not Clocked In" : "Client / Product Owner");
+    roleBadge.classList.add("flip");
+    setTimeout(function(){
+      roleText.textContent = "Role: " + label;
+      roleBadge.classList.remove("flip");
+    }, 180);
+  }
+
+  // ---------------- STAMP TRANSITION ----------------
+  function stampThenGo(text, colorClass, nextStage){
+    playStampSound();
+    var overlay = document.createElement("div");
+    overlay.className = "stamp-overlay";
+    var stamp = document.createElement("div");
+    stamp.className = "stamp " + (colorClass||"");
+    stamp.textContent = text;
+    overlay.appendChild(stamp);
+    wb.appendChild(overlay);
+    requestAnimationFrame(function(){ stamp.classList.add("go"); });
+    setTimeout(function(){
+      state.stage = nextStage;
+      updateRail(); updateRoleBadge(); render();
+      window.scrollTo({top:0, behavior:"smooth"});
+    }, 850);
+  }
+
+  // ---------------- EVENT DELEGATION ----------------
+  wb.addEventListener("click", function(e){
+    var t = e.target.closest("[data-action]");
+    if(!t) return;
+    var action = t.getAttribute("data-action");
+    playClick();
+    handlers[action] && handlers[action](t, e);
+  });
+  wb.addEventListener("input", function(e){
+    var t = e.target;
+    if(t.name === "purpose") state.purpose = t.value;
+    if(t.name === "audience") state.audience = t.value;
+    if(t.name === "studentName") state.name = t.value;
+    if(t.name === "projectName") state.project = t.value;
+    if(t.classList.contains("link-select")){
+      var id = t.getAttribute("data-id");
+      var scr = state.screens.find(function(s){return s.id===id;});
+      if(scr) scr.linkTo = t.value || null;
+    }
+  });
+  wb.addEventListener("change", function(e){
+    var t = e.target;
+    if(t.classList.contains("file-input")){
+      var id = t.getAttribute("data-id");
+      var file = t.files && t.files[0];
+      if(file){
+        var reader = new FileReader();
+        reader.onload = function(ev){
+          var scr = state.screens.find(function(s){return s.id===id;});
+          if(scr){ scr.img = ev.target.result; render(); }
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+    if(t.classList.contains("check-box")){
+      recountBugs();
+    }
+    if(t.classList.contains("rad-file-input")){
+      var file2 = t.files && t.files[0];
+      if(file2){
+        var reader2 = new FileReader();
+        reader2.onload = function(ev){
+          var scr2 = state.screens.find(function(s){return s.id===state.radTargetId;});
+          if(scr2){ scr2.img = ev.target.result; render(); }
+        };
+        reader2.readAsDataURL(file2);
+      }
+    }
+    if(t.id === "radSelect"){
+      state.radTargetId = t.value;
+      render();
+    }
+    if(t.classList.contains("quiz-option")){
+      var qIdx = t.getAttribute("data-q");
+      var optIdx = t.getAttribute("data-opt");
+      state.quizAnswers[qIdx] = parseInt(optIdx,10);
+    }
+  });
+  wb.addEventListener("keydown", function(e){
+    if(e.key === "Enter" && e.target.id === "newScreenInput"){
+      e.preventDefault();
+      handlers.addScreen();
+    }
+  });
+
+  function recountBugs(){
+    var boxes = wb.querySelectorAll(".check-box");
+    var unchecked = 0;
+    boxes.forEach(function(b){ if(!b.checked) unchecked++; });
+    state.bugs = unchecked;
+    var counter = wb.querySelector(".bug-counter");
+    if(counter) counter.textContent = "\uD83D\uDC1E Bugs flagged: " + state.bugs;
+  }
+
+  // ---------------- HANDLERS ----------------
+  var handlers = {
+    clockIn: function(){
+      var nameInput = document.getElementById("studentNameInput");
+      var projInput = document.getElementById("projectNameInput");
+      state.name = (nameInput.value || "Engineer").trim();
+      state.project = (projInput.value || "My App").trim();
+      state.startTime = Date.now();
+      state.stage = "req";
+      updateRail(); updateRoleBadge(); render();
+    },
+    addScreen: function(){
+      var input = document.getElementById("newScreenInput");
+      var val = input.value.trim();
+      if(!val) return;
+      if(state.screens.length >= 15){ alert("That's plenty — 15 screens is the max for this sprint."); return; }
+      state.screens.push({id:uid(), name:val, img:null, linkTo:null});
+      input.value = "";
+      render();
+      var again = document.getElementById("newScreenInput");
+      if(again) again.focus();
+    },
+    removeScreen: function(t){
+      var id = t.getAttribute("data-id");
+      state.screens = state.screens.filter(function(s){return s.id!==id;});
+      render();
+    },
+    lockRequirements: function(){
+      if(state.screens.length < 3){ alert("Add at least 3 screens before locking requirements — you'll need them for the rest of the sprint."); return; }
+      var purposeVal = document.querySelector('[name="purpose"]');
+      var audienceVal = document.querySelector('[name="audience"]');
+      state.purpose = purposeVal ? purposeVal.value : state.purpose;
+      state.audience = audienceVal ? audienceVal.value : state.audience;
+      if(!confirm("In Waterfall, once you lock requirements, you can't come back to change them.\n\nLock it in?")) return;
+      stampThenGo("LOCKED", "", "feasibility");
+    },
+    pickEconomic: function(t){
+      state.economicChoice = t.getAttribute("data-value");
+      render();
+    },
+    continueToDesign: function(){
+      if(!state.economicChoice){ alert("Pick one option above first — every real feasibility review answers this question before moving on."); return; }
+      stampThenGo("APPROVED", "green", "design");
+    },
+    finalizeDesign: function(){
+      var missing = state.screens.filter(function(s){return !s.img;});
+      if(missing.length){ alert("Upload a photo for every screen first — " + missing.length + " screen(s) still need one."); return; }
+      stampThenGo("APPROVED", "green", "build");
+    },
+    buildComplete: function(){
+      stampThenGo("BUILT", "green", "review");
+    },
+    continueToTest: function(){
+      stampThenGo("REVIEWED", "green", "test");
+    },
+    testsComplete: function(){
+      recountBugs();
+      stampThenGo("TESTED", "green", "ship");
+    },
+    requestChanges: function(){
+      alert("Real clients ask for changes constantly — that's normal. But today, let's ship what you've got.");
+    },
+    shipIt: function(){
+      state.endTime = Date.now();
+      stampThenGo("SHIPPED", "green", "summary");
+      setTimeout(function(){ burstConfetti(); playChime(); }, 900);
+    },
+    playerNext: function(t){
+      var currentId = t.getAttribute("data-current");
+      var scr = state.screens.find(function(s){return s.id===currentId;});
+      if(scr && scr.linkTo){
+        state.playerIndex = state.screens.findIndex(function(s){return s.id===scr.linkTo;});
+      }
+      render();
+    },
+    playerRestart: function(){
+      state.playerIndex = 0;
+      render();
+    },
+    printCert: function(){
+      document.getElementById("certName").textContent = state.name;
+      document.getElementById("certProject").textContent = "\u201C" + state.project + "\u201D";
+      var mins = Math.max(1, Math.round((state.endTime-state.startTime)/60000));
+      document.getElementById("certStats").innerHTML =
+        "<span>" + state.screens.length + " screens built</span>" +
+        "<span>" + state.bugs + " bugs caught</span>" +
+        "<span>" + mins + " min sprint</span>";
+      document.getElementById("certDate").textContent = new Date().toLocaleDateString();
+      window.print();
+    },
+    startQuiz: function(){
+      state.stage = "quiz";
+      state.quizAnswers = {};
+      state.quizSubmitted = false;
+      state.quizScore = 0;
+      updateRail(); updateRoleBadge(); render();
+      window.scrollTo({top:0, behavior:"smooth"});
+    },
+    submitQuiz: function(){
+      var unanswered = QUIZ_DATA.filter(function(q,i){ return state.quizAnswers[i]===undefined; }).length;
+      if(unanswered){ alert("You still have " + unanswered + " unanswered question(s) \u2014 answer every question before submitting."); return; }
+      var score = 0;
+      QUIZ_DATA.forEach(function(q,i){ if(state.quizAnswers[i]===q.correct) score++; });
+      state.quizScore = score;
+      state.quizSubmitted = true;
+      render();
+      window.scrollTo({top:0, behavior:"smooth"});
+      if(score>=8){ playChime(); }
+    },
+    startRad: function(){
+      state.stage = "rad";
+      state.radTargetId = state.screens[0] ? state.screens[0].id : null;
+      state.radSecondsLeft = 300;
+      updateRail(); updateRoleBadge(); render();
+      state.radTimerId = setInterval(function(){
+        state.radSecondsLeft--;
+        var el = document.getElementById("radTimer");
+        if(el) el.textContent = fmtTime(state.radSecondsLeft);
+        if(state.radSecondsLeft <= 0){
+          clearInterval(state.radTimerId);
+          handlers.shipRad();
+        }
+      }, 1000);
+    },
+    shipRad: function(){
+      if(state.radTimerId) clearInterval(state.radTimerId);
+      state.radDone = true;
+      state.stage = "raddone";
+      updateRail(); updateRoleBadge(); render();
+      burstConfetti(); playChime();
+    },
+    restartSim: function(){
+      if(!confirm("Start a brand new sprint? This clears everything.")) return;
+      state = {name:"",project:"",purpose:"",audience:"",screens:[],stage:"onboarding",bugs:0,startTime:null,endTime:null,playerIndex:0,economicChoice:null,radTargetId:null,radTimerId:null,radSecondsLeft:300,radDone:false,quizAnswers:{},quizSubmitted:false,quizScore:0};
+      updateRail(); updateRoleBadge(); render();
+    }
+  };
+
+  function fmtTime(sec){
+    var m = Math.floor(sec/60), s = sec%60;
+    return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;
+  }
+
+  // ---------------- RENDER STAGES ----------------
+  function render(){
+    var fn = renderers[state.stage] || renderers.onboarding;
+    wb.innerHTML = fn();
+  }
+
+  var renderers = {
+    onboarding: function(){
+      return ''
+      + '<div class="eyebrow">Day 1 &middot; Orientation</div>'
+      + '<h1 class="wb-title">Welcome to BuildWorks.</h1>'
+      + '<p class="wb-copy">You\'ve got a client, a napkin sketch, and one sprint to ship it. Every real product studio moves through the same five sign-off gates \u2014 Requirements, Design, Build, Test, Ship. Today, you\'re running all five yourself, using the wireframes you already sketched on paper.</p>'
+      + '<div class="field"><label>Your Name</label><input type="text" id="studentNameInput" placeholder="e.g. Alex Perera"></div>'
+      + '<div class="field"><label>Project Name</label><input type="text" id="projectNameInput" placeholder="e.g. MoodTracker"></div>'
+      + '<div class="actions"><button class="btn btn-primary" data-action="clockIn">Clock In &rarr;</button></div>';
+    },
+
+    req: function(){
+      var chips = state.screens.map(function(s){
+        return '<span class="chip">'+esc(s.name)+'<button data-action="removeScreen" data-id="'+s.id+'" aria-label="Remove">&times;</button></span>';
+      }).join("");
+      return ''
+      + '<div class="eyebrow">Gate 1 of 7 &middot; Business Analyst &middot; No going back once locked</div>'
+      + '<h1 class="wb-title">Define what &ldquo;'+esc(state.project)+'&rdquo; must do.</h1>'
+      + '<div class="field"><label>One-line purpose</label><input type="text" name="purpose" value="'+esc(state.purpose)+'" placeholder="What problem does this app solve?"></div>'
+      + '<div class="field"><label>Who is it for?</label><input type="text" name="audience" value="'+esc(state.audience)+'" placeholder="Who will actually use this?"></div>'
+      + '<div class="field"><label>Screens (type each screen name from your notebook sketches)</label>'
+      + '<div class="chip-input-row"><input type="text" id="newScreenInput" placeholder="e.g. Splash, Home, Log Mood..."><button class="btn btn-ghost" data-action="addScreen" type="button">Add</button></div>'
+      + '<div class="chips">'+(chips || '<span class="hint">No screens added yet.</span>')+'</div>'
+      + '<div class="hint">'+state.screens.length+' of 15 screens listed &mdash; add at least 3 to continue.</div>'
+      + '</div>'
+      + '<div class="actions"><button class="btn btn-primary" data-action="lockRequirements">&#128274; Lock Requirements</button></div>';
+    },
+
+    feasibility: function(){
+      var count = state.screens.length;
+      var scopeNote = count <= 4
+        ? "Small, focused MVP &mdash; a realistic first build for one person."
+        : (count <= 10 ? "Solid, realistic scope for a single sprint." : "Ambitious for a solo sprint &mdash; real teams would usually split this into phases.");
+
+      var flagWords = ["health","medical","child","kids","school","bank","payment","money","patient","doctor"];
+      var textBlob = (state.purpose + " " + state.audience).toLowerCase();
+      var foundFlags = flagWords.filter(function(w){ return textBlob.indexOf(w) !== -1; });
+      var legalNote = foundFlags.length
+        ? "&#9888;&#65039; Your idea touches on <b>" + esc(foundFlags[0]) + "</b>-related data. In the real world, that means extra legal requirements &mdash; privacy law, safeguarding, or financial regulation &mdash; before a single screen gets built."
+        : "&#9989; No obvious red-flag categories detected in your description &mdash; but every real product still gets a compliance check before launch.";
+
+      var audienceNote = (state.audience && state.audience.trim().split(/\s+/).length >= 2)
+        ? "&#9989; You've named a specific audience &mdash; that's the foundation real operational planning is built on."
+        : "&#9888;&#65039; Your audience is quite vague. \u201CEveryone\u201D is never a real target audience &mdash; real teams name a specific group first.";
+
+      var days = Math.max(1, Math.ceil(count/2));
+      var scheduleNote = "At a rough industry pace of about 2 screens designed and tested per day, a small team could realistically build &ldquo;"+esc(state.project)+"&rdquo; in about <b>"+days+" working day"+(days===1?"":"s")+"</b>. Does that match the deadline your client gave you?";
+
+      var econOptions = [
+        ["money","It makes money (sales, subscriptions, ads)"],
+        ["saves","It saves people time or money"],
+        ["personal","It's a personal / passion project"]
+      ];
+      var econButtons = econOptions.map(function(o){
+        var selected = state.economicChoice === o[0];
+        return '<button class="btn '+(selected?'btn-primary':'btn-ghost')+'" data-action="pickEconomic" data-value="'+o[0]+'" style="margin:4px 6px 4px 0;">'+o[1]+'</button>';
+      }).join("");
+      var econResponse = "";
+      if(state.economicChoice==="money") econResponse = "Good &mdash; that means real investors or a real budget owner will ask for a revenue plan before this gets funded.";
+      if(state.economicChoice==="saves") econResponse = "Good &mdash; that means you'll need to be able to show, in numbers, how much time or money it actually saves.";
+      if(state.economicChoice==="personal") econResponse = "That's fine too &mdash; but even personal projects benefit from asking who else might want this.";
+
+      return ''
+      + '<div class="eyebrow">Gate 2 of 7 &middot; Product Manager &middot; Feasibility Review</div>'
+      + '<h1 class="wb-title">Before we design anything &mdash; is this actually worth building?</h1>'
+      + '<p class="wb-copy">Every real project gets checked against 5 feasibility questions before any design work starts. Here\'s how &ldquo;'+esc(state.project)+'&rdquo; holds up.</p>'
+
+      + '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#128295; TECHNICAL &mdash; Can a small team actually build this?</div><div style="font-size:13.5px;color:#3a4a5c;">'+scopeNote+'</div></div>'
+      + '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#9878;&#65039; LEGAL &mdash; Any red flags in the data you\'re handling?</div><div style="font-size:13.5px;color:#3a4a5c;">'+legalNote+'</div></div>'
+      + '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#128101; OPERATIONAL &mdash; Do you know who this is really for?</div><div style="font-size:13.5px;color:#3a4a5c;">'+audienceNote+'</div></div>'
+      + '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#128197; SCHEDULE &mdash; Is the timeline realistic?</div><div style="font-size:13.5px;color:#3a4a5c;">'+scheduleNote+'</div></div>'
+      + '<div class="screen-card" style="margin-bottom:20px;"><div class="sc-name">&#128176; ECONOMIC &mdash; Why does this deserve to be built?</div>'
+        + '<div style="font-size:13.5px;color:#3a4a5c;margin-bottom:8px;">Pick the one that\'s closest to true:</div>'
+        + '<div>'+econButtons+'</div>'
+        + (econResponse ? '<div style="font-size:13px;color:#2f6b3f;margin-top:8px;font-weight:700;">'+econResponse+'</div>' : '')
+      + '</div>'
+
+      + '<div class="actions"><button class="btn btn-primary" data-action="continueToDesign">&#9989; Feasibility Approved &mdash; Continue</button></div>';
+    },
+
+    design: function(){
+      var uploaded = state.screens.filter(function(s){return s.img;}).length;
+      var cards = state.screens.map(function(s){
+        return '<div class="screen-card">'
+          + '<div class="sc-name">'+esc(s.name)+'</div>'
+          + '<div class="thumb">'+(s.img ? '<img src="'+s.img+'" alt="'+esc(s.name)+' sketch">' : '<div class="placeholder">No photo yet</div>')+'</div>'
+          + '<label class="upload-btn">'+(s.img ? '\u21bb Replace Photo' : '\u2191 Upload Photo')+'<input type="file" accept="image/*" class="file-input" data-id="'+s.id+'"></label>'
+          + (s.img ? '<div class="uploaded-tag">&#10003; Uploaded</div>' : '')
+          + '</div>';
+      }).join("");
+      return ''
+      + '<div class="eyebrow">Gate 3 of 7 &middot; UI / UX Designer</div>'
+      + '<h1 class="wb-title">Bring your sketches into the studio.</h1>'
+      + '<p class="wb-copy">Take a photo of each paper wireframe and upload it here \u2014 this becomes the real design record for the project.</p>'
+      + '<div class="progress-line"><b>'+uploaded+' of '+state.screens.length+'</b> screens uploaded</div>'
+      + '<div class="grid">'+cards+'</div>'
+      + '<div class="actions"><button class="btn btn-primary" data-action="finalizeDesign">&#9989; Finalize Design</button></div>';
+    },
+
+
+    build: function(){
+      var cards = state.screens.map(function(s){
+        var opts = '<option value="">\u2013 No link \u2013</option>' + state.screens.filter(function(o){return o.id!==s.id;}).map(function(o){
+          return '<option value="'+o.id+'"'+(s.linkTo===o.id?' selected':'')+'>'+esc(o.name)+'</option>';
+        }).join("");
+        return '<div class="screen-card">'
+          + '<div class="sc-name">'+esc(s.name)+'</div>'
+          + '<div class="thumb">'+(s.img ? '<img src="'+s.img+'" alt="">' : '<div class="placeholder">No photo</div>')+'</div>'
+          + '<select class="link-select" data-id="'+s.id+'">'+opts+'</select>'
+          + '</div>';
+      }).join("");
+      return ''
+      + '<div class="eyebrow">Gate 4 of 7 &middot; Developer</div>'
+      + '<h1 class="wb-title">Wire it up.</h1>'
+      + '<p class="wb-copy">For each screen, choose where its main action leads. This turns your flat sketches into a real, clickable flow.</p>'
+      + '<div class="grid">'+cards+'</div>'
+      + '<div class="actions"><button class="btn btn-primary" data-action="buildComplete">&#128295; Build Complete</button></div>';
+    },
+
+    review: function(){
+      var entryId = state.screens.length ? state.screens[0].id : null;
+      var targets = {};
+      state.screens.forEach(function(s){ if(s.linkTo) targets[s.linkTo] = true; });
+      var orphans = state.screens.filter(function(s){ return s.id !== entryId && !targets[s.id]; });
+      var deadEnds = state.screens.filter(function(s){ return !s.linkTo; });
+
+      var orphanBlock = orphans.length
+        ? '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#9888;&#65039; UNREACHABLE SCREENS</div>'
+          + '<div style="font-size:13.5px;color:#3a4a5c;">Nothing links to: <b>'+orphans.map(function(o){return esc(o.name);}).join(", ")+'</b>. '
+          + 'In a real app, if no button leads there, a user can never find it &mdash; it might as well not exist. Go back and link something to '+(orphans.length>1?'these screens':'this screen')+' if that wasn\'t intentional.</div></div>'
+        : '<div class="screen-card" style="margin-bottom:12px;"><div class="sc-name">&#9989; EVERY SCREEN IS REACHABLE</div><div style="font-size:13.5px;color:#3a4a5c;">Nice &mdash; every screen has at least one path leading to it. That\'s exactly what a real flow review is checking for.</div></div>';
+
+      var deadEndBlock = deadEnds.length
+        ? '<div class="screen-card" style="margin-bottom:20px;"><div class="sc-name">&#8505;&#65039; DEAD ENDS (no outgoing link)</div>'
+          + '<div style="font-size:13.5px;color:#3a4a5c;"><b>'+deadEnds.map(function(o){return esc(o.name);}).join(", ")+'</b> currently lead nowhere. '
+          + 'That\'s completely normal for a final screen like a confirmation or settings page &mdash; just double check it wasn\'t meant to connect somewhere.</div></div>'
+        : '<div class="screen-card" style="margin-bottom:20px;"><div class="sc-name">&#8505;&#65039; DEAD ENDS</div><div style="font-size:13.5px;color:#3a4a5c;">Every screen currently leads somewhere else.</div></div>';
+
+      return ''
+      + '<div class="eyebrow">Gate 5 of 7 &middot; Tech Lead &middot; Design &amp; Flow Review</div>'
+      + '<h1 class="wb-title">A senior developer checks your flow.</h1>'
+      + '<p class="wb-copy">In real teams, a Tech Lead reviews the structure BEFORE QA even starts testing &mdash; catching navigation problems early saves everyone\'s time. Here\'s what showed up in yours.</p>'
+      + orphanBlock
+      + deadEndBlock
+      + '<div class="actions"><button class="btn btn-primary" data-action="continueToTest">&#9989; Review Complete &mdash; Send to QA</button></div>';
+    },
+
+    test: function(){ return playerStage("test", "Gate 6 of 7", "QA Engineer", "Break it before your client does.",
+      "Walk through your own prototype. Uncheck anything that doesn't lead somewhere logical \u2014 that's a bug.", "testsComplete", "&#129514; All Tests Complete"); },
+
+    ship: function(){ return playerStage("ship", "Gate 7 of 7 &middot; Final Sign-Off", "Client / Product Owner", "One last look before it goes live.",
+      "You're the client now. Walk through it one more time, then make the call.", null, null, true); },
+
+
+    summary: function(){
+      var mins = Math.max(1, Math.round((state.endTime-state.startTime)/60000));
+      var linked = state.screens.filter(function(s){return s.linkTo;}).length;
+      var badges = ['&#128203; Requirements Master','&#127912; Pixel Perfect','&#128295; Builder','&#128027; Bug Hunter','&#128640; Shipped It'];
+      if(state.bugs===0) badges.push('&#10024; Zero-Bug Run');
+      if(mins<=8) badges.push('&#9889; Speed Runner');
+      return ''
+      + '<div class="eyebrow">Sprint Complete</div>'
+      + '<h1 class="wb-title">&#128640; SHIPPED.</h1>'
+      + '<p class="wb-copy">\u201C'+esc(state.project)+'\u201D is live. Nice work, '+esc(state.name)+' \u2014 you just ran a full Waterfall sprint solo, playing every role a real product team has.</p>'
+      + '<div class="stat-grid">'
+        + '<div class="stat-box"><div class="num">'+state.screens.length+'</div><div class="lbl">Screens Built</div></div>'
+        + '<div class="stat-box"><div class="num">'+linked+'</div><div class="lbl">Screens Linked</div></div>'
+        + '<div class="stat-box"><div class="num">'+state.bugs+'</div><div class="lbl">Bugs Caught</div></div>'
+        + '<div class="stat-box"><div class="num">'+mins+'</div><div class="lbl">Minutes</div></div>'
+      + '</div>'
+      + '<div class="badges">'+badges.map(function(b){return '<span class="badge">'+b+'</span>';}).join("")+'</div>'
+      + '<div class="actions split">'
+        + '<button class="btn btn-ghost" data-action="printCert">&#128424; Print Certificate</button>'
+        + '<button class="btn btn-primary" data-action="startQuiz">&#129504; Take the Knowledge Check &rarr;</button>'
+      + '</div>';
+    },
+
+    quiz: function(){
+      if(!state.quizSubmitted){
+        var qHtml = QUIZ_DATA.map(function(item, i){
+          var optsHtml = item.options.map(function(opt, j){
+            var checked = state.quizAnswers[i]===j ? ' checked' : '';
+            return '<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:13.5px;cursor:pointer;">'
+              + '<input type="radio" class="quiz-option" name="q'+i+'" data-q="'+i+'" data-opt="'+j+'"'+checked+' style="width:16px;height:16px;flex-shrink:0;">'
+              + esc(opt) + '</label>';
+          }).join("");
+          return '<div class="screen-card" style="margin-bottom:14px;">'
+            + '<div class="sc-name" style="font-size:14px;margin-bottom:6px;">Q'+(i+1)+'. '+esc(item.q)+'</div>'
+            + optsHtml
+            + '</div>';
+        }).join("");
+        return ''
+        + '<div class="eyebrow">Knowledge Check &middot; 10 Questions</div>'
+        + '<h1 class="wb-title">Prove what you learned.</h1>'
+        + '<p class="wb-copy">Before you unlock the RAD bonus round, show what you picked up about SDLC, Waterfall, Prototyping, and RAD. Answer all 10, then submit.</p>'
+        + qHtml
+        + '<div class="actions"><button class="btn btn-primary" data-action="submitQuiz">&#9989; Submit Answers</button></div>';
+      } else {
+        var reviewHtml = QUIZ_DATA.map(function(item, i){
+          var picked = state.quizAnswers[i];
+          var isRight = picked === item.correct;
+          var mark = isRight ? '&#9989;' : '&#10060;';
+          var pickedText = item.options[picked];
+          var correctText = item.options[item.correct];
+          return '<div class="screen-card" style="margin-bottom:10px;">'
+            + '<div class="sc-name" style="font-size:13px;">'+mark+' Q'+(i+1)+'. '+esc(item.q)+'</div>'
+            + '<div style="font-size:12.5px;color:#3a4a5c;margin-top:4px;">Your answer: <b>'+esc(pickedText)+'</b>'
+            + (isRight ? '' : ' &mdash; Correct answer: <b>'+esc(correctText)+'</b>')
+            + '</div></div>';
+        }).join("");
+        var msg = state.quizScore>=8 ? "Excellent \u2014 you've really got this."
+          : (state.quizScore>=5 ? "Good effort \u2014 worth reviewing the ones you missed." : "Worth a proper review before your exam.");
+        return ''
+        + '<div class="eyebrow">Knowledge Check &middot; Results</div>'
+        + '<h1 class="wb-title">You scored '+state.quizScore+' / 10</h1>'
+        + '<p class="wb-copy">'+msg+'</p>'
+        + reviewHtml
+        + '<div class="actions"><button class="btn btn-primary" data-action="startRad">&#9889; Continue to RAD Mode (Bonus) &rarr;</button></div>';
+      }
+    },
+
+    rad: function(){
+      var opts = state.screens.map(function(s){return '<option value="'+s.id+'"'+(state.radTargetId===s.id?' selected':'')+'>'+esc(s.name)+'</option>';}).join("");
+      var target = state.screens.find(function(s){return s.id===state.radTargetId;});
+      return ''
+      + '<div class="eyebrow">Bonus Round &middot; Rapid Application Development</div>'
+      + '<h1 class="wb-title">Your client just called.</h1>'
+      + '<p class="wb-copy">They want ONE screen changed \u2014 fast. In Waterfall, you couldn\'t go back once locked. In RAD, speed and iteration are the whole point. You\'ve got 5 minutes.</p>'
+      + '<div class="rad-box">'
+        + '<div class="timer" id="radTimer">'+fmtTime(state.radSecondsLeft)+'</div>'
+        + '<div class="field"><label style="color:#8FA6BE;">Which screen needs a quick revision?</label><select class="link-select" id="radSelect">'+opts+'</select></div>'
+        + '<div class="thumb" style="max-width:150px;margin:10px auto;">'+(target && target.img ? '<img src="'+target.img+'" alt="">' : '<div class="placeholder">No photo</div>')+'</div>'
+        + '<label class="upload-btn" style="max-width:220px;margin:0 auto;display:block;">&#8593; Upload Revised Sketch<input type="file" accept="image/*" class="rad-file-input"></label>'
+      + '</div>'
+      + '<div class="actions"><button class="btn btn-primary" data-action="shipRad">&#9889; Ship The Fix</button></div>';
+    },
+
+    raddone: function(){
+      return ''
+      + '<div class="eyebrow">Bonus Round Complete</div>'
+      + '<h1 class="wb-title">&#127942; Simulation Complete.</h1>'
+      + '<p class="wb-copy">Notice the difference? Waterfall made you lock in early and move in one direction. RAD let you react fast and jump straight back in. Same engineer \u2014 two different disciplines, used for two different situations.</p>'
+      + '<p class="wb-copy"><b>Well done, '+esc(state.name)+'.</b> You designed, built, tested, and shipped &ldquo;'+esc(state.project)+'&rdquo; \u2014 then iterated on it like a real product team would.</p>'
+      + '<div class="actions"><button class="btn btn-ghost" data-action="restartSim">&#8635; Run a New Sprint</button></div>';
+    }
+  };
+
+  function playerStage(stageKey, eyebrow, role, title, copy, actionName, actionLabel, isShip){
+    if(state.playerIndex >= state.screens.length) state.playerIndex = 0;
+    var current = state.screens[state.playerIndex];
+    var img = current && current.img ? '<img src="'+current.img+'" alt="">' : '<div class="empty">No photo</div>';
+    var hasLink = current && current.linkTo && state.screens.some(function(s){return s.id===current.linkTo;});
+
+    var checklist = state.screens.map(function(s){
+      return '<div class="check-row"><input type="checkbox" class="check-box" checked> '+esc(s.name)+' leads somewhere logical</div>';
+    }).join("");
+
+    var rightPane = stageKey==="test"
+      ? '<div class="checklist"><div class="progress-line" style="margin-bottom:8px;">Self-check each screen:</div>'+checklist+'<div class="bug-counter">&#128030; Bugs flagged: '+state.bugs+'</div></div>'
+      : '';
+
+    var buttonsHtml = isShip
+      ? '<button class="btn btn-ghost" data-action="requestChanges">&#128257; Request Changes</button><button class="btn btn-primary" data-action="shipIt">&#9989; Approve &amp; Ship</button>'
+      : '<button class="btn btn-primary" data-action="'+actionName+'">'+actionLabel+'</button>';
+
+    return ''
+    + '<div class="eyebrow">'+eyebrow+' &middot; '+role+'</div>'
+    + '<h1 class="wb-title">'+title+'</h1>'
+    + '<p class="wb-copy">'+copy+'</p>'
+    + '<div class="player">'
+      + '<div class="player-phone">'
+        + '<div class="player-frame">'+img+'</div>'
+        + '<div class="player-caption">'+(current?esc(current.name):"")+'</div>'
+        + '<div class="player-controls">'
+          + (hasLink
+              ? '<button class="btn btn-ghost" data-action="playerNext" data-current="'+(current?current.id:"")+'">&#9654; Tap to continue</button>'
+              : '<div class="hint">&#128286; End of flow here</div>')
+          + '<button class="btn btn-ghost" data-action="playerRestart">&#8634; Restart Walkthrough</button>'
+        + '</div>'
+      + '</div>'
+      + rightPane
+    + '</div>'
+    + '<div class="actions'+(isShip?' split':'')+'">'+buttonsHtml+'</div>';
+  }
+
+  // ---------------- INIT ----------------
+  updateRail();
+  render();
+})();
+</script>
+</body>
+</html>
